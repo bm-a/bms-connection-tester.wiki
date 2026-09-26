@@ -47,3 +47,6 @@ Start here: [[Flashing]] to load it, [[Hardware]] to wire it,
 [[Dashboard]] for every page field, [[Emulators]] to test without hardware,
 [[Versions]] for per-release changes.
 Companion electronics handbook: https://github.com/bm-a/jbd-bms-rs485-handbook
+
+## Board variants
+- [[Waveshare]] — ESP32-S3-ETH-8DI-8RO industrial variant (release line `v2.7-wsN`, 8 relays via TCA9554, 8 opto-isolated DIs, isolated RS485).
