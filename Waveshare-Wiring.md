@@ -1,9 +1,9 @@
-# Waveshare ESP32-S3-ETH-8DI-8RO — Complete Wiring & Connection Guide
+# Waveshare ESP32-S3-POE-ETH-8DI-8DO — Complete Wiring & Connection Guide
 
 Step-by-step wiring for the BMS connection tester firmware (`s3-waveshare`
 build). Covers every screw terminal, what each LED means, and how to
 troubleshoot the RS485 link. Board reference:
-https://www.waveshare.com/wiki/ESP32-S3-ETH-8DI-8RO
+https://www.waveshare.com/wiki/ESP32-S3-POE-ETH-8DI-8DO
 
 ---
 
@@ -15,6 +15,10 @@ https://www.waveshare.com/wiki/ESP32-S3-ETH-8DI-8RO
 | Screw terminal | `VIN` / `GND` (7–36 V) | Wide-range DC input for DIN-rail installs. Do NOT feed more than 36 V. |
 
 Both feed the same rail — never connect both at once.
+
+> ⚠️ **USB-OTG jumper:** when the jumper is set to **USB-OTG**, the Type-C
+> port feeds the board from an external USB power supply. **Do not connect
+> the board to a computer while the jumper is in the USB-OTG position.**
 
 **PWR LED** (red, near the USB port) lights as soon as the board has power.
 If it's dark, check your supply before anything else.
@@ -101,53 +105,66 @@ drive them via GPIO — they reflect raw electrical activity on the bus.
    isolated RS485 section — inspect the terminal screws and the 120R
    jumper seating.
 
-> Note: the firmware's direction control is **hardware automatic** — the
-> onboard circuit switches the SP3485 between TX and RX by itself. There
-> is no DE/RE GPIO to configure (unlike the generic MAX485 build, which
-> uses GPIO4).
+> Note: the firmware's direction control is the ESP32 UART's **RS485
+> half-duplex mode** driving **GPIO21** in hardware (the official
+> Waveshare 8DO demo pattern) — there is no DE/RE *screw terminal* to wire
+> (unlike the generic MAX485 build, which uses GPIO4).
 
 ---
 
-## 3. Relay outputs R1–R8
+## 3. Digital outputs DO1–DO8
 
-Eight independent changeover relays, driven by the **TCA9554PWR** I²C
-expander (address `0x20`; firmware handles it — no user config).
+Eight isolated digital (Darlington sink) outputs, driven by the
+**TCA9554PWR** I²C expander (address `0x20`; firmware handles it — no user
+config). Each channel sinks up to **500 mA** when ON (HIGH bit = ON).
 
-| Per channel | Terminals |
-|---|---|
-| R1 … R8 | **COM** (common), **NO** (normally open), **NC** (normally closed) |
-
-- Contact rating: **≤ 10 A @ 250 V AC** or **≤ 10 A @ 30 V DC** per channel.
-- The tester firmware sequences them R1→R8 during a test run
+- The tester firmware sequences them DO1→DO8 during a test run
   (firmware bytes `0x01`→`0xFF` on the TCA output register).
-- **Relay polarity is fixed in hardware** (HIGH bit = ON). The web UI's
+- **Output polarity is fixed in hardware** (HIGH bit = ON). The web UI's
   "Logic" dropdown is disabled on this board — what you see is what the
-  coil does.
-- There are **no per-relay status LEDs** on this board — watch the web
-  dashboard's relay indicators, or listen for the clicks.
+  channel does.
+- All channels park **OFF** at boot.
+- There are **no per-channel status LEDs** on this board — watch the web
+  dashboard's output indicators.
 
-**Safety:** relay contacts are isolated from the logic side (optocouplers
-+ power isolation), but the screw terminals expose **mains-capable**
-contacts. Wire and touch them only with power off, fuse the load side,
-and never exceed the 10 A rating. For the meter-tester use case the
-relays switch low-voltage test loads — keep it that way.
+**Safety:** the outputs are isolated from the logic side (optocouplers),
+but each channel sinks up to 500 mA — size the load accordingly, fuse the
+load side, and switch low-voltage test loads only (the meter-tester use
+case). Common the load supply's negative with the output common as the
+board's DO wiring requires.
 
 ---
 
 ## 4. Digital inputs DI1–DI8
 
-Opto-isolated inputs, **active LOW** (pull the DIx terminal to COM/GND to
-trigger). The firmware reads them with internal pull-ups.
+**8× optocoupler-isolated inputs.** DI1→GPIO4 … DI8→GPIO11.
+Bi-directional optocoupler (NPN or PNP, either polarity). Input: 5–36 V.
+**Firmware sees them as active-LOW** (`INPUT_PULLUP`, idle HIGH — same as
+the official Waveshare demo `WS_DIN.cpp`): pull the DI terminal to COM to
+activate.
 
 | Terminal | GPIO | Firmware function (default) |
 |---|---|---|
 | **DI1** | GPIO4 | **Spoof trigger** — two-stage: 100.0 V, then 88.8 V |
-| **DI2** | GPIO5 | **Wi-Fi kill** — ground = AP off, release = AP back |
-| DI3–DI8 | GPIO6–GPIO11 | Free (reserved for future use) |
-| **COM** | — | Common/ground reference for the DI terminals |
+| **DI2** | GPIO5 | **Wi-Fi kill** — active = AP off, release = AP back |
+| **DI3** | GPIO6 | **Relay trigger** — START/STOP the 8-relay program |
+| DI4–DI8 | GPIO7–GPIO11 | Free (reserved for future use) |
+| **DI-COM** | — | Common for the DI terminals (**isolated** — not system GND) |
 
-Wire a dry contact (pushbutton, relay contact) or an open-collector
-signal **between DIx and COM**. Active = contact closed = GPIO reads LOW.
+> ⚠️ **DI power requirement:** the optocouplers run on an isolated supply
+> generated from the **7–36 V screw terminals**. USB-C power alone does **not**
+> power the DI circuit — DIs will not respond on USB-only power.
+
+**Wiring — dry contact (needs 7–36 V board power):**
+1. Power the board via the 7–36 V screw terminals (not just USB-C).
+2. Wire a pushbutton between DIx and **DI-COM** (in the DI terminal block).
+3. Press → GPIO reads LOW → function triggers.
+
+**Wiring — wet contact (works on any board power):**
+1. External 5–36 V DC: (+) to DIx, (−) to DI-COM. Polarity doesn't matter.
+2. Apply voltage → GPIO reads LOW → function triggers.
+
+Do **not** use relay COM or system GND for DI wiring — DI-COM is isolated.
 
 - The spoof input is web-changeable to any of DI1–DI8 (admin tab).
 - `button_invert` / `spoof_invert` toggles flip the sense if your wiring
@@ -187,11 +204,11 @@ don't go looking for GPIOs for them; they don't exist.
 
 | Connector | Use | Firmware touches it? |
 |---|---|---|
-| RJ45 Ethernet (W5500) | 10/100 Mbps network | **No** — reserved, not implemented. The box uses Wi-Fi. |
+| RJ45 Ethernet (W5500) | 10/100 Mbps network | **Yes** — DHCP client, hostname `bms-tester`; dashboard also on the Ethernet IP. Best-effort: failure never blocks boot/Wi-Fi. |
 | RTC battery header | PCF85063 backup cell | No |
 | TF card slot | Storage | No |
 | Pin header (GPIO0/1/2/3/21/43/44/45/47/48 …) | Expansion | No — free for your own hardware |
-| Buzzer (GPIO46) | Audible alerts | No — unused by this firmware |
+| Buzzer (GPIO46) | Audible alerts | **Yes** — LEDC 1 kHz / 8-bit / duty ≤ 200. Beeps: link up/down (short), sequencer start (200 ms) / stop (500 ms flicker), output-driver failure (5 s flickering alarm). Never driven before setup() (GPIO46 is a strapping pin). |
 
 ---
 
